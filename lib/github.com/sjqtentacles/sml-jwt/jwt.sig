@@ -26,7 +26,12 @@ sig
 
   (* A claim set is an ordered association list of JSON members, matching the
      `Json.json` object representation. Registered claims like "exp"/"nbf" are
-     ordinary members holding `Json.JInt` values (seconds since the epoch). *)
+     ordinary members holding `Json.JInt` values (seconds since the epoch).
+     `Json.JInt` now carries an arbitrary-precision `IntInf.int`, so a
+     NumericDate is preserved losslessly regardless of size -- millisecond-based
+     custom claims already exceed 2^31, and second-based `exp` will pass it in
+     2038 -- on both MLton (fixed-width default `int`) and Poly/ML (also
+     fixed-width, 63-bit); `IntInf` is arbitrary-precision on both. *)
   type claims = (string * Json.json) list
 
   (* Verification result. We define our own two-armed type rather than lean on
@@ -54,8 +59,10 @@ sig
 
   (* verifyAt {secret, now} token: recompute the MAC, compare in constant
      time, parse the payload, and enforce exp/nbf against the injected `now`
-     (seconds since the epoch). Deterministic: it never reads the real clock. *)
-  val verifyAt : {secret : string, now : int} -> string -> (claims, error) result
+     (seconds since the epoch). Deterministic: it never reads the real clock.
+     `now` is an `IntInf.int` so it compares directly against the arbitrary-
+     precision `exp`/`nbf` claims with no narrowing and no overflow risk. *)
+  val verifyAt : {secret : string, now : IntInf.int} -> string -> (claims, error) result
 
   (* verify: like verifyAt but using the real wall clock (Time.now). Not used
      by the deterministic test suite. *)

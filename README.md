@@ -42,7 +42,7 @@ structure Jwt : sig
   val decodeB64u : string -> string option
 
   val sign     : {alg : alg, secret : string, claims : claims} -> string
-  val verifyAt : {secret : string, now : int} -> string -> (claims, error) result
+  val verifyAt : {secret : string, now : IntInf.int} -> string -> (claims, error) result
   val verify   : {secret : string} -> string -> (claims, error) result
 end
 ```
@@ -57,6 +57,14 @@ deterministic and testable; `verify` uses the real wall clock. Both recompute
 the MAC, compare it in constant time (full length, no early exit), parse the
 payload, and enforce `exp` (reject when `now >= exp`) and `nbf` (reject when
 `now < nbf`).
+
+`now` is an `IntInf.int`, matching `sml-json`'s `Json.JInt` (also arbitrary
+precision). Registered time claims (`exp`/`nbf`, RFC 7519 *NumericDate*) are kept
+as `IntInf` end-to-end and compared without narrowing, so a large or
+millisecond-based timestamp is preserved losslessly and never overflows: MLton's
+default `int` is fixed-width 32-bit and Poly/ML's is fixed-width 63-bit, so a
+naive `int` would truncate a millisecond `exp` (already past 2^31) or a seconds
+`exp` after 2038 -- `IntInf` (arbitrary-precision on both compilers) avoids that.
 
 ### Example
 
@@ -119,12 +127,15 @@ under `lib/` and committed.
 
 ## Tests
 
-24 deterministic checks: base64url round-trips across every padding class, the
+27 deterministic checks: base64url round-trips across every padding class, the
 RFC 7515 A.1 HS256 vector (sign produces the RFC's expected signature segment;
 verify accepts the RFC's compact token), sign/verify round-trip with claim
 recovery, tampered-payload and wrong-secret rejection, garbage-token handling,
-`exp`/`nbf` window enforcement with an injected clock, and rejection of
-`alg:"none"` / alg mismatch / missing alg. Run `make all-tests`.
+`exp`/`nbf` window enforcement with an injected clock, lossless handling of a
+large (millisecond, past 2^31) `exp` claim -- accepted before expiry, preserved
+byte-for-byte through the round-trip, and correctly expired at the instant -- and
+rejection of `alg:"none"` / alg mismatch / missing alg. The MLton and Poly/ML
+runs produce byte-identical output. Run `make all-tests`.
 
 ## License
 

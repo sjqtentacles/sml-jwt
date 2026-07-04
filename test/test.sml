@@ -155,6 +155,45 @@ struct
       val () = checkString "now == nbf -> accepted"
         ("Ok", resultName (Jwt.verifyAt {secret = secret, now = 1000} tok))
 
+      val () = section "large numeric claims (IntInf, lossless)"
+
+      (* A JWT whose `exp` is a millisecond timestamp: 1700000000000 ms is far
+         past 2^31 (2147483648), so it would overflow MLton's 32-bit default
+         `int` if narrowed. Because `Json.JInt` is now `IntInf.int` and we keep
+         it as `IntInf` end-to-end (both the claim and the injected `now`), the
+         value round-trips and compares without crashing or truncating. Poly/ML
+         is likewise fixed-width (63-bit); only `IntInf` is arbitrary-precision,
+         so this test also guards the value's *lossless* preservation, not just
+         a non-crash. *)
+      val bigExp : IntInf.int = 1700000000000    (* ms, > 2^31 *)
+      val bigClaims = [ ("sub", Json.JStr "bob")
+                      , ("exp", Json.JInt bigExp)
+                      , ("nbf", Json.JInt 1000) ]
+      val bigTok = Jwt.sign {alg = Jwt.HS256, secret = secret, claims = bigClaims}
+
+      (* Well before the large exp: accepted, no overflow on the comparison. *)
+      val () = checkString "large exp accepts before expiry"
+        ("Ok", resultName (Jwt.verifyAt {secret = secret, now = 1500} bigTok))
+
+      (* The exp value survives the sign -> encode -> decode -> parse round-trip
+         byte-for-byte: the returned claim equals the original IntInf, proving
+         no truncation to a machine int. *)
+      val () =
+        case Jwt.verifyAt {secret = secret, now = 1500} bigTok of
+            Jwt.Ok cs =>
+              checkString "large exp preserved losslessly"
+                (IntInf.toString bigExp,
+                 case List.find (fn (k, _) => k = "exp") cs of
+                     SOME (_, Json.JInt n) => IntInf.toString n
+                   | _ => "<missing>")
+          | Jwt.Err _ => check "large exp preserved losslessly" false
+
+      (* Comparison still works at the large scale: a `now` at the exp instant
+         expires, exercising the IntInf `now >= exp` path past 2^31. *)
+      val () = checkString "large exp expires at instant"
+        ("Err Expired",
+         resultName (Jwt.verifyAt {secret = secret, now = bigExp} bigTok))
+
       val () = section "algorithm rejection"
 
       (* Hand-build tokens with arbitrary header JSON to probe alg handling.

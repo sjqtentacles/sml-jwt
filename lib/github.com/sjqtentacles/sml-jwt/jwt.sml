@@ -74,7 +74,14 @@ struct
 
       fun checkTime claims =
         let
-          fun asInt (SOME (Json.JInt n)) = SOME n
+          (* Registered time claims (exp/nbf) are NumericDate = seconds since
+             the epoch. `Json.JInt` now carries an arbitrary-precision
+             `IntInf.int`, and we keep it as `IntInf` all the way to the
+             comparison against `now` (also `IntInf`): no narrowing to a
+             machine `int`, so a large or millisecond-based claim cannot
+             overflow MLton's 32-bit default `int` (or Poly/ML's 63-bit one --
+             both are fixed-width; only `IntInf` is arbitrary-precision). *)
+          fun asInt (SOME (Json.JInt n)) = SOME n   (* IntInf.int, kept as-is *)
             | asInt _ = NONE
           val expOk =
             case asInt (lookup "exp" claims) of
@@ -127,8 +134,11 @@ struct
 
   fun verify {secret} token =
     let
-      (* Seconds since the Unix epoch, from the real clock. *)
-      val now = Int.fromLarge (Time.toSeconds (Time.now ()))
+      (* Seconds since the Unix epoch, from the real clock. `Time.toSeconds`
+         already yields a `LargeInt.int` (= `IntInf.int` on MLton and Poly/ML),
+         which is exactly the type `verifyAt` now expects for `now`, so there is
+         no lossy `Int.fromLarge` narrowing on the clock path. *)
+      val now = Time.toSeconds (Time.now ())
     in
       verifyAt {secret = secret, now = now} token
     end

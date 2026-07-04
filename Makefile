@@ -7,7 +7,7 @@ TEST_MLB   := test/sources.mlb
 SRCS       := $(wildcard $(LIBDIR)/*.sml $(LIBDIR)/*.sig) \
               $(wildcard $(VENDOR)/sml-codec/*.sml $(VENDOR)/sml-codec/*.sig) \
               $(wildcard $(VENDOR)/sml-crypto/*.sml $(VENDOR)/sml-crypto/*.sig) \
-              $(wildcard $(VENDOR)/sml-json/*.sml) \
+              $(wildcard $(VENDOR)/sml-json/*.sml $(VENDOR)/sml-json/*.sig) \
               $(wildcard $(VENDOR)/sml-parsec/*.sml $(VENDOR)/sml-parsec/*.sig) \
               $(wildcard test/*.sml) $(TEST_MLB) \
               $(LIBDIR)/sources.mlb $(VENDOR)/sml-codec/sources.mlb \
