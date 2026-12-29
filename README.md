@@ -56,7 +56,13 @@ JSON-encoded claim set, and the signature is the HMAC-SHA256 of
 deterministic and testable; `verify` uses the real wall clock. Both recompute
 the MAC, compare it in constant time (full length, no early exit), parse the
 payload, and enforce `exp` (reject when `now >= exp`) and `nbf` (reject when
-`now < nbf`).
+`now < nbf`). Both claims may be fractional; one that is present but not a
+number is `BadPayload`.
+
+The verifier is strict about form: segments must be canonical base64url (no `=`,
+`+`, `/` or stray low bits, otherwise `Malformed`), a repeated member name is
+`BadHeader` or `BadPayload`, and a header with `crit` is `BadHeader` because no
+extensions are implemented.
 
 `now` is an `IntInf.int`, matching `sml-json`'s `Json.JInt` (also arbitrary
 precision). Registered time claims (`exp`/`nbf`, RFC 7519 *NumericDate*) are kept
@@ -127,14 +133,16 @@ under `lib/` and committed.
 
 ## Tests
 
-27 deterministic checks: base64url round-trips across every padding class, the
+55 deterministic checks: base64url round-trips across every padding class, the
 RFC 7515 A.1 HS256 vector (sign produces the RFC's expected signature segment;
 verify accepts the RFC's compact token), sign/verify round-trip with claim
 recovery, tampered-payload and wrong-secret rejection, garbage-token handling,
 `exp`/`nbf` window enforcement with an injected clock, lossless handling of a
 large (millisecond, past 2^31) `exp` claim -- accepted before expiry, preserved
 byte-for-byte through the round-trip, and correctly expired at the instant -- and
-rejection of `alg:"none"` / alg mismatch / missing alg. The MLton and Poly/ML
+rejection of `alg:"none"` / alg mismatch / missing alg, and strictness checks
+(non-integer and non-numeric dates, non-canonical base64url, duplicate names,
+`crit`). The MLton and Poly/ML
 runs produce byte-identical output. Run `make all-tests`.
 
 ## License
