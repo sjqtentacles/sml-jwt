@@ -7,5 +7,7 @@ $(SML_LIB)/basis/basis.mlb
 
 hmac.sig
 hmac.sml
+pbkdf2.sig
+pbkdf2.sml
 token.sig
 token.sml

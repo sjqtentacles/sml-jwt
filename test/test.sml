@@ -221,5 +221,73 @@ struct
         ("Err UnsupportedAlg",
          resultName (Jwt.verifyAt {secret = secret, now = 1500}
                        (forge "{\"typ\":\"JWT\"}" payloadJson)))
+
+      fun verifyAtTime now t =
+        resultName (Jwt.verifyAt {secret = secret, now = now} t)
+      val hs256 = "{\"alg\":\"HS256\"}"
+      fun payloadAt now p = verifyAtTime now (forge hs256 p)
+
+      val () = section "non-integer and non-numeric exp / nbf"
+      val realTok = Jwt.sign {alg = Jwt.HS256, secret = secret,
+                              claims = [("exp", Json.JReal 2000.0)]}
+      val () = checkString "real exp, before" ("Ok", verifyAtTime 1999 realTok)
+      val () = checkString "real exp, at" ("Err Expired", verifyAtTime 2000 realTok)
+      val () = checkString "real exp, after" ("Err Expired", verifyAtTime 9999 realTok)
+      val () = checkString "exp 2000.5 at 2000"
+        ("Ok", payloadAt 2000 "{\"exp\":2000.5}")
+      val () = checkString "exp 2000.5 at 2001"
+        ("Err Expired", payloadAt 2001 "{\"exp\":2000.5}")
+      val () = checkString "nbf 1000.5 at 1000"
+        ("Err NotYetValid", payloadAt 1000 "{\"nbf\":1000.5}")
+      val () = checkString "nbf 1000.5 at 1001"
+        ("Ok", payloadAt 1001 "{\"nbf\":1000.5}")
+      val () = checkString "exp 1e300 is far future"
+        ("Ok", payloadAt 9999 "{\"exp\":1e300}")
+      val () = checkString "negative real exp"
+        ("Err Expired", payloadAt 0 "{\"exp\":-0.5}")
+      val () = checkString "string exp"
+        ("Err BadPayload", payloadAt 9999 "{\"exp\":\"2000\"}")
+      val () = checkString "null nbf"
+        ("Err BadPayload", payloadAt 9999 "{\"nbf\":null}")
+      val () = checkString "bool exp"
+        ("Err BadPayload", payloadAt 9999 "{\"exp\":true}")
+
+      val () = section "strict base64url"
+      fun rfcWithSig sg =
+        resultName (Jwt.verifyAt {secret = rfcKey, now = 1300819379}
+                                 (rfcSigningInput ^ "." ^ sg))
+      val () = checkString "stray low bits in signature"
+        ("Err Malformed", rfcWithSig "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXl")
+      val () = checkString "padded signature"
+        ("Err Malformed", rfcWithSig (rfcExpectedSig ^ "="))
+      val () = checkString "standard alphabet in signature"
+        ("Err Malformed", rfcWithSig "dBjftJeZ4CVP+mB92K27uhbUJU1p1r/wW1gFWFOEjXk")
+      fun rejects s = not (isSome (Jwt.decodeB64u s))
+      val () = check "rejects + and /" (rejects "ab+/")
+      val () = check "rejects interior =" (rejects "Zm=9v")
+      val () = check "rejects padding" (rejects "Zg==")
+      val () = check "rejects length 1 mod 4" (rejects "Zm9vY")
+      val () = check "rejects stray bits, 2 chars" (rejects "Zh")
+      val () = check "rejects stray bits, 3 chars" (rejects "Zm9")
+      val () = check "accepts canonical forms"
+        (Jwt.decodeB64u "Zg" = SOME "f" andalso Jwt.decodeB64u "Zm8" = SOME "fo"
+         andalso Jwt.decodeB64u "" = SOME "")
+
+      val () = section "duplicate names and crit"
+      val () = checkString "duplicate exp"
+        ("Err BadPayload", payloadAt 1500 "{\"exp\":9999999999,\"exp\":1}")
+      val () = checkString "duplicate private claim, not adjacent"
+        ("Err BadPayload", payloadAt 1500 "{\"b\":1,\"a\":2,\"c\":3,\"b\":1}")
+      val () = checkString "same name at different depths is fine"
+        ("Ok", payloadAt 1500 "{\"a\":{\"b\":1},\"b\":2,\"c\":3}")
+      val () = checkString "duplicate alg"
+        ("Err BadHeader",
+         verifyAtTime 1500 (forge "{\"alg\":\"HS256\",\"alg\":\"none\"}" payloadJson))
+      val () = checkString "crit"
+        ("Err BadHeader",
+         verifyAtTime 1500
+           (forge "{\"alg\":\"HS256\",\"crit\":[\"exp\"],\"exp\":1}" payloadJson))
+      val () = checkString "unknown header member without crit is ignored"
+        ("Ok", verifyAtTime 1500 (forge "{\"alg\":\"HS256\",\"kid\":\"1\"}" payloadJson))
     in () end
 end
